@@ -34,7 +34,7 @@ export class NimbusGame {
   start() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x6f91a7);
-    this.scene.fog = new THREE.FogExp2(0x829dab, 0.011);
+    this.scene.fog = new THREE.FogExp2(0xa7bdc3, 0.0048);
 
     this.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 260);
     this.camera.rotation.order = 'YXZ';
@@ -46,8 +46,11 @@ export class NimbusGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.buildWorld();
+    this.buildWeapon();
     this.buildUI();
     this.bindEvents();
     this.beginCountdown();
@@ -55,16 +58,58 @@ export class NimbusGame {
     this.animate();
   }
 
+  buildWeapon() {
+    const weapon = new THREE.Group();
+    weapon.position.set(.46, -.48, -.82);
+    weapon.rotation.set(.02, -.08, -.02);
+
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x263744, metalness: .82, roughness: .28 });
+    const warmMetal = new THREE.MeshStandardMaterial({ color: 0xb58a62, metalness: .72, roughness: .32 });
+    const cream = new THREE.MeshStandardMaterial({ color: 0xd8d2be, metalness: .12, roughness: .48 });
+
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(.22, .22, 1.08), darkMetal);
+    receiver.position.z = -.12;
+    receiver.castShadow = true;
+    weapon.add(receiver);
+
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .95, 10), darkMetal);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, .05, -.92);
+    weapon.add(barrel);
+
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(.18, .17, .48), cream);
+    stock.position.set(0, -.03, .62);
+    stock.rotation.x = -.08;
+    weapon.add(stock);
+
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(.14, .38, .17), warmMetal);
+    grip.position.set(0, -.27, .22);
+    grip.rotation.x = -.28;
+    weapon.add(grip);
+
+    const sight = new THREE.Mesh(new THREE.BoxGeometry(.09, .08, .28), warmMetal);
+    sight.position.set(0, .17, -.2);
+    weapon.add(sight);
+
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(.12, .025, .64), cream);
+    rail.position.set(0, .13, -.25);
+    weapon.add(rail);
+
+    this.camera.add(weapon);
+    this.weapon = weapon;
+    this.scene.add(this.camera);
+  }
+
   buildWorld() {
     const hemi = new THREE.HemisphereLight(0xbad8ef, 0x26394b, 2.1);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffe4c4, 3.2);
-    sun.position.set(-25, 38, 18);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
-    sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
-    this.scene.add(sun);
+    const sunLight = new THREE.DirectionalLight(0xffe4c4, 3.2);
+    sunLight.position.set(-25, 38, 18);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.left = -55; sunLight.shadow.camera.right = 55;
+    sunLight.shadow.camera.top = 55; sunLight.shadow.camera.bottom = -55;
+    this.scene.add(sunLight);
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(180, 180),
@@ -95,6 +140,20 @@ export class NimbusGame {
       })
     );
     this.scene.add(sky);
+
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(7, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff1c2, fog: false })
+    );
+    sunDisc.position.set(-82, 58, -118);
+    this.scene.add(sunDisc);
+
+    const sunHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(13, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffe7ad, transparent: true, opacity: .12, fog: false })
+    );
+    sunHalo.position.copy(sunDisc.position);
+    this.scene.add(sunHalo);
 
     const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xf1eee0, roughness: 1, transparent: true, opacity: .82 });
     for (let i = 0; i < 26; i++) {
@@ -142,6 +201,32 @@ export class NimbusGame {
       island.position.set(Math.cos(angle) * 72, 0, Math.sin(angle) * 72);
       island.rotation.y = angle;
       this.scene.add(island);
+    }
+
+    for (let i = 0; i < 5; i++) {
+      const airship = new THREE.Group();
+      const hull = new THREE.Mesh(
+        new THREE.CapsuleGeometry(3.2, 14, 8, 16),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? 0xc8ae86 : 0xb5c1bd, roughness: .48, metalness: .18 })
+      );
+      hull.rotation.z = Math.PI / 2;
+      hull.position.y = 28 + i * 4;
+      hull.castShadow = true;
+      airship.add(hull);
+
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(
+          new THREE.ConeGeometry(2.2, 5.5, 3),
+          new THREE.MeshStandardMaterial({ color: 0x765d46, roughness: .58 })
+        );
+        fin.position.set(side * 7.5, 28.2 + i * 4, 0);
+        fin.rotation.z = side * Math.PI / 2;
+        airship.add(fin);
+      }
+      const angle = -1.1 + i * .46;
+      airship.position.set(Math.cos(angle) * (82 + i * 5), 0, Math.sin(angle) * (82 + i * 5) - 12);
+      airship.rotation.y = angle + Math.PI / 2;
+      this.scene.add(airship);
     }
 
     const gate = new THREE.Group();
@@ -350,6 +435,10 @@ export class NimbusGame {
     if (this.ammo <= 0) { this.reload(); return; }
     this.ammo--;
     this.shots++;
+    if (this.weapon) {
+      this.weapon.position.z += .055;
+      setTimeout(() => { if (this.weapon) this.weapon.position.z -= .055; }, 55);
+    }
     this.updateHUD();
     this.createMuzzleFlash();
 
