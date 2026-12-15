@@ -12,6 +12,7 @@ export class NimbusGame {
     this.enemies = [];
     this.particles = [];
     this.projectiles = [];
+    this.shells = [];
     this.cover = [];
     this.keys = {};
     this.health = 100;
@@ -27,6 +28,10 @@ export class NimbusGame {
     this.yaw = 0;
     this.pitch = 0;
     this.touchMove = { x: 0, y: 0 };
+    this.playerPosition = new THREE.Vector3(0, 0, 38);
+    this.grenades = 2;
+    this.grenadeObjects = [];
+    this.scoped = false;
     this.mouseDown = false;
     this.fireAccumulator = 0;
   }
@@ -38,7 +43,7 @@ export class NimbusGame {
 
     this.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 260);
     this.camera.rotation.order = 'YXZ';
-    this.camera.position.set(0, 1.7, 38);
+    this.camera.position.set(0, 4.2, 44);
 
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -50,12 +55,63 @@ export class NimbusGame {
     this.renderer.toneMappingExposure = 1.12;
 
     this.buildWorld();
+    this.buildPlayer();
     this.buildWeapon();
     this.buildUI();
     this.bindEvents();
     this.beginCountdown();
     this.clock = new THREE.Clock();
     this.animate();
+  }
+
+  buildPlayer() {
+    const player = new THREE.Group();
+    const suit = new THREE.MeshStandardMaterial({ color: 0xf0ede1, roughness: .62, metalness: .08 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x263b49, roughness: .48, metalness: .35 });
+    const accent = new THREE.MeshStandardMaterial({ color: 0xe59a78, roughness: .42, metalness: .28 });
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.55, 1.25, 6, 10), suit);
+    torso.position.y = 1.55;
+    torso.castShadow = true;
+    player.add(torso);
+
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(.78, 1.05, .22), dark);
+    vest.position.set(0, 1.58, -.42);
+    vest.castShadow = true;
+    player.add(vest);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.35, 12, 8), new THREE.MeshStandardMaterial({ color: 0xd4b39a, roughness: .7 }));
+    head.position.y = 2.62;
+    head.castShadow = true;
+    player.add(head);
+
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 8), suit);
+    hood.position.set(0, 2.65, -.08);
+    hood.scale.set(1, .85, .9);
+    player.add(hood);
+
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.16, .95, 5, 8), suit);
+      arm.position.set(side * .68, 1.55, -.12);
+      arm.rotation.z = side * -.12;
+      arm.castShadow = true;
+      player.add(arm);
+
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.19, 1.05, 5, 8), dark);
+      leg.position.set(side * .28, .55, 0);
+      leg.castShadow = true;
+      player.add(leg);
+    }
+
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(.72, .82, .32), accent);
+    pack.position.set(0, 1.72, .45);
+    pack.castShadow = true;
+    player.add(pack);
+
+    player.position.copy(this.playerPosition);
+    player.rotation.y = Math.PI;
+    this.scene.add(player);
+    this.player = player;
   }
 
   buildWeapon() {
@@ -91,6 +147,35 @@ export class NimbusGame {
     sight.position.set(0, .17, -.2);
     weapon.add(sight);
 
+    const opticRing = new THREE.Mesh(new THREE.TorusGeometry(.09, .018, 8, 16), cream);
+    opticRing.position.set(0, .28, -.42);
+    opticRing.rotation.x = Math.PI / 2;
+    weapon.add(opticRing);
+
+    const optic = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, .22, 12), darkMetal);
+    optic.rotation.x = Math.PI / 2;
+    optic.position.set(0, .28, -.42);
+    weapon.add(optic);
+
+    const foregrip = new THREE.Mesh(new THREE.BoxGeometry(.14, .28, .32), cream);
+    foregrip.position.set(0, -.18, -.58);
+    foregrip.rotation.x = -.12;
+    weapon.add(foregrip);
+
+    const magazine = new THREE.Mesh(new THREE.BoxGeometry(.14, .42, .34), darkMetal);
+    magazine.position.set(0, -.42, -.05);
+    magazine.rotation.x = -.18;
+    weapon.add(magazine);
+
+    const ejectionPort = new THREE.Mesh(new THREE.BoxGeometry(.08, .07, .32), cream);
+    ejectionPort.position.set(.12, .03, -.08);
+    weapon.add(ejectionPort);
+
+    const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(.055, .075, .18, 12), warmMetal);
+    muzzle.rotation.x = Math.PI / 2;
+    muzzle.position.set(0, .05, -1.42);
+    weapon.add(muzzle);
+
     const rail = new THREE.Mesh(new THREE.BoxGeometry(.12, .025, .64), cream);
     rail.position.set(0, .13, -.25);
     weapon.add(rail);
@@ -113,14 +198,14 @@ export class NimbusGame {
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(180, 180),
-      new THREE.MeshStandardMaterial({ color: 0x526a72, roughness: 0.86, metalness: 0.08 })
+      new THREE.MeshStandardMaterial({ color: 0x697985, roughness: 0.72, metalness: 0.18 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    const grid = new THREE.GridHelper(180, 36, 0x91a8a9, 0x6f8588);
-    grid.material.opacity = 0.16;
+    const grid = new THREE.GridHelper(180, 36, 0xb1bbc1, 0x526673);
+    grid.material.opacity = 0.28;
     grid.material.transparent = true;
     grid.position.y = 0.02;
     this.scene.add(grid);
@@ -245,6 +330,74 @@ export class NimbusGame {
     );
     core.position.set(0, 8, 0); core.name = 'BerylCore'; gate.add(core);
     this.scene.add(gate);
+
+    const stone = new THREE.MeshStandardMaterial({ color: 0x9ba7a4, roughness: .82, metalness: .08 });
+    const darkStone = new THREE.MeshStandardMaterial({ color: 0x667681, roughness: .76, metalness: .12 });
+    const templeCopper = new THREE.MeshStandardMaterial({ color: 0x9a7358, roughness: .42, metalness: .58 });
+
+    for (let i = 0; i < 7; i++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(31 - i * 2.5, .22, 2.2), stone);
+      step.position.set(0, .12 + i * .18, -28 - i * 1.8);
+      step.receiveShadow = true;
+      this.scene.add(step);
+    }
+
+    for (let i = -4; i <= 4; i++) {
+      const lamp = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.08, .12, 4.8, 8), darkStone);
+      post.position.y = 2.4;
+      lamp.add(post);
+      const lantern = new THREE.Mesh(
+        new THREE.SphereGeometry(.32, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe4a36f, emissive: 0x7d3f1f, emissiveIntensity: .9 })
+      );
+      lantern.position.y = 4.9;
+      lamp.add(lantern);
+      lamp.position.set(i * 7.2, 0, -30 + Math.abs(i) * 1.3);
+      this.scene.add(lamp);
+    }
+
+    for (let i = 0; i < 7; i++) {
+      const side = i < 3 ? -1 : i > 3 ? 1 : 0;
+      const x = i < 3 ? -14 - i * 7 : i > 3 ? 14 + (i - 4) * 7 : 0;
+      if (i === 3) continue;
+      for (let c = 0; c < 3; c++) {
+        const z = -48 - c * 8;
+        const column = new THREE.Mesh(new THREE.CylinderGeometry(.7, .95, 10, 8), stone);
+        column.position.set(x, 5, z);
+        column.castShadow = true;
+        column.receiveShadow = true;
+        this.scene.add(column);
+        const capital = new THREE.Mesh(new THREE.BoxGeometry(2.1, .5, 2.1), templeCopper);
+        capital.position.set(x, 10.2, z);
+        this.scene.add(capital);
+      }
+    }
+
+    for (let i = 0; i < 13; i++) {
+      const mountain = new THREE.Mesh(
+        new THREE.ConeGeometry(15 + (i % 4) * 4, 35 + (i % 3) * 8, 7),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x778c9a : 0x647d8d, roughness: .94 })
+      );
+      mountain.position.set(-82 + i * 14, 12, -92 - (i % 3) * 8);
+      mountain.rotation.y = i * .31;
+      this.scene.add(mountain);
+    }
+
+    for (let i = 0; i < 150; i++) {
+      const crowd = new THREE.Group();
+      const head = new THREE.Mesh(new THREE.SphereGeometry(.12, 6, 5), darkStone);
+      head.position.y = 1.08;
+      const body = new THREE.Mesh(new THREE.ConeGeometry(.24, .9, 5), i % 3 ? stone : darkStone);
+      body.position.y = .5;
+      crowd.add(head, body);
+      const side = i % 2 ? -1 : 1;
+      const x = side * (18 + (i % 14) * 3.2) + (Math.random() - .5) * 2;
+      const z = -25 - (i % 12) * 3.6 - Math.random() * 5;
+      crowd.position.set(x, 0, z);
+      crowd.rotation.y = Math.random() * Math.PI * 2;
+      this.scene.add(crowd);
+    }
   }
 
   addRuin(x, z, w, d) {
@@ -277,6 +430,8 @@ export class NimbusGame {
     this.root.insertAdjacentHTML('beforeend', `
       <div class="game-ui">
         <div class="crosshair"></div>
+        <div class="scope-overlay" id="scopeOverlay"><i></i><i></i></div>
+        <div class="wave-intro" id="waveIntro"><span>Nimbus arena</span><strong id="waveIntroText">WAVE 1 OF 3</strong></div>
         <div class="hud-top">
           <div class="hud-wave"><span>ENEMY WAVE</span><b id="waveText">01 / 03</b></div>
           <div class="hud-objective"><span>PRIMARY OBJECTIVE</span><b id="objectiveText">CLEAR THE RUINS</b></div>
@@ -284,12 +439,14 @@ export class NimbusGame {
         <button class="pause-button" id="pauseButton" aria-label="Pause">Ⅱ</button>
         <div class="hud-bottom">
           <div class="health"><span>INTEGRITY</span><strong id="healthText">100</strong><i><b id="healthBar"></b></i></div>
+          <div class="reload-indicator" id="reloadIndicator"><span>RELOAD</span><div><b id="reloadProgress"></b></div></div>
           <div class="ammo"><span>VANGUARD RIFLE</span><strong id="ammoText">24</strong> <small>/ <b id="reserveText">96</b></small></div>
         </div>
+        <button class="grenade-button" id="grenadeButton"><b>G</b><span id="grenadeCount">2</span></button>
         <div class="ability-cooldown" id="abilityText">E</div>
         <div class="killfeed" id="killfeed"></div>
         <div class="damage-flash" id="damageFlash"></div>
-        <div class="touch-controls"><div class="joystick" id="joystick"><b class="stick" id="stick"></b></div><div class="touch-actions"><button id="touchFire">FIRE</button><button id="touchReload">R</button><button id="touchAbility">E</button></div></div>
+        <div class="touch-controls"><div class="joystick" id="joystick"><b class="stick" id="stick"></b></div><div class="touch-actions"><button id="touchFire">FIRE</button><button id="touchReload">R</button><button id="touchAbility">E</button><button id="touchGrenade">G</button><button id="touchScope">ADS</button></div></div>
       </div>
       <div class="game-overlay hidden" id="gameOverlay"><section class="overlay-card"><p class="eyebrow">SYSTEM STATE</p><h1 id="overlayTitle">PAUSED</h1><p id="overlayCopy"></p><div class="overlay-actions" id="overlayActions"></div></section></div>
       <div class="countdown" id="countdown">3</div>
@@ -302,6 +459,7 @@ export class NimbusGame {
     this.objectiveText = document.querySelector('#objectiveText');
     this.overlay = document.querySelector('#gameOverlay');
     document.querySelector('#pauseButton').addEventListener('click', () => this.togglePause());
+    document.querySelector('#grenadeButton')?.addEventListener('click', () => this.throwGrenade());
   }
 
   beginCountdown() {
@@ -332,21 +490,63 @@ export class NimbusGame {
     }
     this.waveText.textContent = `0${this.wave} / 03`;
     this.objectiveText.textContent = this.wave === 3 ? 'DEFEAT THE ROTOR MARSHAL' : `CLEAR WAVE 0${this.wave}`;
+    const intro = document.querySelector('#waveIntro');
+    const introText = document.querySelector('#waveIntroText');
+    if (intro && introText) {
+      introText.textContent = this.wave === 3 ? 'ROTOR MARSHAL' : `WAVE ${this.wave} OF 3`;
+      intro.classList.remove('hidden');
+      setTimeout(() => intro?.classList.add('hidden'), 2600);
+    }
   }
 
   spawnEnemy(x, z, type) {
     const group = new THREE.Group();
     const boss = type === 'marshal';
-    const bodyColor = boss ? 0xd67d62 : type === 'ranged' ? 0x668fa2 : 0x9aa2a1;
-    const body = new THREE.Mesh(
-      new THREE.SphereGeometry(boss ? 2.2 : 1.25, 12, 8),
-      new THREE.MeshStandardMaterial({ color: bodyColor, metalness: .5, roughness: .42, emissive: boss ? 0x35130d : 0x071019, emissiveIntensity: boss ? .7 : .2 })
-    );
-    body.position.y = boss ? 2.8 : 1.6;
-    body.castShadow = true;
-    group.add(body);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(boss ? .48 : .22, 8, 6), new THREE.MeshBasicMaterial({ color: boss ? 0xffc58a : 0x86dfe4 }));
-    eye.position.set(0, boss ? 3 : 1.8, boss ? 2 : 1.1); group.add(eye);
+    const suitColor = boss ? 0x9d5b48 : type === 'ranged' ? 0x4f7d69 : 0x668c72;
+    const suit = new THREE.MeshStandardMaterial({ color: suitColor, roughness: .72, metalness: .04 });
+    const mask = new THREE.MeshStandardMaterial({ color: 0xd9d3c2, roughness: .38, metalness: .15 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1d2b31, roughness: .5, metalness: .18 });
+
+    const scale = boss ? 1.7 : 1;
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.52 * scale, 1.1 * scale, 6, 10), suit);
+    torso.position.y = 1.45 * scale;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const jacketStripe = new THREE.Mesh(new THREE.BoxGeometry(.78 * scale, .12 * scale, .82 * scale), dark);
+    jacketStripe.position.set(0, 1.75 * scale, -.02);
+    jacketStripe.rotation.x = -.04;
+    group.add(jacketStripe);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.35 * scale, 12, 8), mask);
+    head.position.y = 2.58 * scale;
+    head.castShadow = true;
+    group.add(head);
+
+    let symbol;
+    if (boss) {
+      symbol = new THREE.Mesh(new THREE.TorusGeometry(.12 * scale, .025 * scale, 6, 18), dark);
+    } else if (type === 'ranged') {
+      symbol = new THREE.Mesh(new THREE.ConeGeometry(.16 * scale, .24 * scale, 3), dark);
+      symbol.rotation.x = Math.PI;
+    } else {
+      symbol = new THREE.Mesh(new THREE.BoxGeometry(.22 * scale, .22 * scale, .025 * scale), dark);
+    }
+    symbol.position.set(0, 2.58 * scale, -.34 * scale);
+    group.add(symbol);
+
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.14 * scale, .78 * scale, 5, 8), suit);
+      arm.position.set(side * .66 * scale, 1.48 * scale, 0);
+      arm.rotation.z = side * -.12;
+      arm.castShadow = true;
+      group.add(arm);
+
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.17 * scale, .82 * scale, 5, 8), suit);
+      leg.position.set(side * .24 * scale, .48 * scale, 0);
+      leg.castShadow = true;
+      group.add(leg);
+    }
     group.position.set(x, 0, z);
     this.scene.add(group);
     this.enemies.push({ mesh: group, type, health: boss ? 240 : type === 'ranged' ? 65 : 45, maxHealth: boss ? 240 : type === 'ranged' ? 65 : 45, cooldown: Math.random() * 1.5, hitPulse: 0 });
@@ -358,6 +558,7 @@ export class NimbusGame {
       if (event.code === 'Escape') this.togglePause();
       if (event.code === 'KeyR') this.reload();
       if (event.code === 'KeyE') this.useAbility();
+      if (event.code === 'KeyG') this.throwGrenade();
     };
     this.onKeyUp = (event) => { this.keys[event.code] = false; };
     this.onMouseMove = (event) => {
@@ -368,6 +569,10 @@ export class NimbusGame {
       }
     };
     this.onMouseDown = (event) => {
+      if (event.button === 2) {
+        this.setScoped(true);
+        return;
+      }
       if (event.target === this.canvas && this.started && !this.paused) {
         if (document.pointerLockElement !== this.canvas) this.canvas.requestPointerLock?.();
         else {
@@ -376,15 +581,24 @@ export class NimbusGame {
         }
       }
     };
-    this.onMouseUp = () => { this.mouseDown = false; };
+    this.onMouseUp = (event) => {
+      if (event.button === 2) this.setScoped(false);
+      if (event.button === 0) this.mouseDown = false;
+    };
     this.onResize = () => this.resize();
     this.onContextMenu = (event) => event.preventDefault();
+    this.onPointerLockChange = () => {
+      if (!document.pointerLockElement && this.started && !this.paused && !matchMedia('(pointer: coarse)').matches) {
+        this.togglePause();
+      }
+    };
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('pointerlockchange', this.onPointerLockChange);
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
     this.setupTouch();
   }
@@ -422,6 +636,19 @@ export class NimbusGame {
     document.querySelector('#touchFire')?.addEventListener('touchstart', () => this.fire());
     document.querySelector('#touchReload')?.addEventListener('touchstart', () => this.reload());
     document.querySelector('#touchAbility')?.addEventListener('touchstart', () => this.useAbility());
+    document.querySelector('#touchGrenade')?.addEventListener('touchstart', () => this.throwGrenade());
+    const scopeButton = document.querySelector('#touchScope');
+    scopeButton?.addEventListener('touchstart', (event) => { event.preventDefault(); this.setScoped(true); }, { passive: false });
+    scopeButton?.addEventListener('touchend', () => this.setScoped(false), { passive: true });
+  }
+
+  setScoped(scoped) {
+    if (scoped && (!this.started || this.paused)) return;
+    this.scoped = scoped;
+    document.querySelector('.crosshair')?.classList.toggle('hidden', scoped);
+    document.querySelector('#scopeOverlay')?.classList.toggle('active', scoped);
+    this.camera.fov = scoped ? 42 : 70;
+    this.camera.updateProjectionMatrix();
   }
 
   resize() {
@@ -441,6 +668,8 @@ export class NimbusGame {
     }
     this.updateHUD();
     this.createMuzzleFlash();
+    this.createShell();
+    this.createTracer();
 
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
@@ -467,6 +696,35 @@ export class NimbusGame {
     flash.position.copy(this.camera.position);
     this.scene.add(flash);
     setTimeout(() => this.scene.remove(flash), 45);
+  }
+
+  createShell() {
+    const shell = new THREE.Mesh(
+      new THREE.CylinderGeometry(.018, .018, .09, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd4ad69, metalness: .92, roughness: .22 })
+    );
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    shell.position.copy(this.playerPosition).add(right.multiplyScalar(.48));
+    shell.position.y = 1.7;
+    shell.rotation.z = Math.PI / 2;
+    shell.userData.velocity = new THREE.Vector3(right.x * 2.5 + (Math.random()-.5)*.5, 2.8 + Math.random(), right.z * 2.5);
+    shell.userData.spin = new THREE.Vector3(Math.random()*8, Math.random()*8, Math.random()*8);
+    this.scene.add(shell);
+    this.shells.push(shell);
+  }
+
+  createTracer() {
+    const origin = this.camera.position.clone();
+    const direction = new THREE.Vector3();
+    this.camera.getWorldDirection(direction);
+    const end = origin.clone().addScaledVector(direction, 42);
+    const geometry = new THREE.BufferGeometry().setFromPoints([origin, end]);
+    const tracer = new THREE.Line(
+      geometry,
+      new THREE.LineBasicMaterial({ color: 0xffd09a, transparent: true, opacity: .85 })
+    );
+    this.scene.add(tracer);
+    setTimeout(() => this.scene.remove(tracer), 42);
   }
 
   createImpact(point) {
@@ -500,7 +758,19 @@ export class NimbusGame {
     if (this.reloading || this.ammo === 24 || this.reserve <= 0) return;
     this.reloading = true;
     this.objectiveText.textContent = 'RELOADING';
+    const indicator = document.querySelector('#reloadIndicator');
+    const progress = document.querySelector('#reloadProgress');
+    indicator?.classList.add('active');
+    if (progress) progress.style.width = '0%';
+    const start = performance.now();
+    const animation = setInterval(() => {
+      if (!progress) return;
+      progress.style.width = `${Math.min(100, (performance.now() - start) / 12)}%`;
+    }, 30);
     setTimeout(() => {
+      clearInterval(animation);
+      if (progress) progress.style.width = '100%';
+      indicator?.classList.remove('active');
       const needed = 24 - this.ammo;
       const loaded = Math.min(needed, this.reserve);
       this.ammo += loaded;
@@ -509,6 +779,69 @@ export class NimbusGame {
       this.objectiveText.textContent = this.wave === 3 ? 'DEFEAT THE ROTOR MARSHAL' : `CLEAR WAVE 0${this.wave}`;
       this.updateHUD();
     }, 1200);
+  }
+
+  throwGrenade() {
+    if (!this.started || this.paused || this.grenades <= 0) return;
+    this.grenades--;
+    const count = document.querySelector('#grenadeCount');
+    if (count) count.textContent = this.grenades;
+
+    const grenade = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(.18, 1),
+      new THREE.MeshStandardMaterial({ color: 0x263b34, metalness: .72, roughness: .34 })
+    );
+    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    grenade.position.copy(this.playerPosition).add(forward.multiplyScalar(.8));
+    grenade.position.y = 1.7;
+    grenade.userData.velocity = forward.multiplyScalar(13);
+    grenade.userData.velocity.y = 7;
+    grenade.userData.life = 2;
+    this.scene.add(grenade);
+    this.grenadeObjects.push(grenade);
+  }
+
+  explodeGrenade(grenade) {
+    const position = grenade.position.clone();
+    this.scene.remove(grenade);
+    this.grenadeObjects = this.grenadeObjects.filter((item) => item !== grenade);
+
+    const blast = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 18, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffc58a, transparent: true, opacity: .62, wireframe: true })
+    );
+    blast.position.copy(position);
+    this.scene.add(blast);
+    const flash = new THREE.PointLight(0xff9d62, 18, 18);
+    flash.position.copy(position);
+    this.scene.add(flash);
+    setTimeout(() => { this.scene.remove(blast); this.scene.remove(flash); }, 450);
+
+    for (const enemy of [...this.enemies]) {
+      if (enemy.mesh.position.distanceTo(position) < 10) {
+        enemy.health -= enemy.type === 'marshal' ? 90 : 120;
+        enemy.hitPulse = .18;
+        if (enemy.health <= 0) this.defeatEnemy(enemy);
+      }
+    }
+  }
+
+  updateGrenades(delta) {
+    for (let i = this.grenadeObjects.length - 1; i >= 0; i--) {
+      const grenade = this.grenadeObjects[i];
+      grenade.userData.life -= delta;
+      grenade.userData.velocity.y -= 15 * delta;
+      grenade.position.addScaledVector(grenade.userData.velocity, delta);
+      grenade.rotation.x += delta * 7;
+      grenade.rotation.z += delta * 5;
+      if (grenade.position.y < .18) {
+        grenade.position.y = .18;
+        grenade.userData.velocity.y *= -.32;
+        grenade.userData.velocity.x *= .72;
+        grenade.userData.velocity.z *= .72;
+      }
+      if (grenade.userData.life <= 0) this.explodeGrenade(grenade);
+    }
   }
 
   useAbility() {
@@ -538,14 +871,22 @@ export class NimbusGame {
     move.z -= this.touchMove.y;
     if (move.lengthSq() > 0) {
       move.normalize();
-      const sprint = this.keys.ShiftLeft ? 1.55 : 1;
-      const next = this.camera.position.clone().addScaledVector(move, delta * 9 * sprint);
+      const sprint = this.scoped ? .48 : (this.keys.ShiftLeft ? 1.55 : 1);
+      const next = this.playerPosition.clone().addScaledVector(move, delta * 9 * sprint);
       next.x = THREE.MathUtils.clamp(next.x, -42, 42);
       next.z = THREE.MathUtils.clamp(next.z, -42, 42);
       const blocked = this.cover.some((item) => Math.hypot(next.x - item.x, next.z - item.z) < item.radius);
-      if (!blocked) this.camera.position.copy(next);
+      if (!blocked) this.playerPosition.copy(next);
     }
-    this.camera.position.y = 1.7 + Math.sin(performance.now() * 0.008) * (move.lengthSq() ? .035 : 0);
+    if (this.player) {
+      this.player.position.copy(this.playerPosition);
+      this.player.rotation.y = this.yaw + Math.PI;
+      this.player.position.y = Math.sin(performance.now() * 0.008) * (move.lengthSq() ? .035 : 0);
+    }
+    const cameraOffset = forward.clone().multiplyScalar(-6);
+    cameraOffset.y = 4.2;
+    this.camera.position.copy(this.playerPosition).add(cameraOffset);
+    this.camera.position.y += Math.sin(performance.now() * 0.008) * (move.lengthSq() ? .035 : 0);
   }
 
   updateEnemies(delta) {
@@ -553,7 +894,7 @@ export class NimbusGame {
     for (const enemy of this.enemies) {
       enemy.cooldown -= delta;
       if (enemy.hitPulse > 0) enemy.hitPulse -= delta;
-      const toPlayer = this.camera.position.clone().sub(enemy.mesh.position);
+      const toPlayer = this.playerPosition.clone().sub(enemy.mesh.position);
       toPlayer.y = 0;
       const distance = toPlayer.length();
       const direction = toPlayer.normalize();
@@ -581,7 +922,7 @@ export class NimbusGame {
     );
     projectile.position.copy(enemy.mesh.position);
     projectile.position.y += 1.8;
-    projectile.userData.velocity = this.camera.position.clone().sub(projectile.position).normalize().multiplyScalar(16);
+    projectile.userData.velocity = this.playerPosition.clone().sub(projectile.position).normalize().multiplyScalar(16);
     this.scene.add(projectile);
     this.projectiles.push(projectile);
   }
@@ -590,13 +931,33 @@ export class NimbusGame {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const projectile = this.projectiles[i];
       projectile.position.addScaledVector(projectile.userData.velocity, delta);
-      if (projectile.position.distanceTo(this.camera.position) < 1.05) {
+      if (projectile.position.distanceTo(this.playerPosition.clone().setY(1.5)) < 1.05) {
         this.scene.remove(projectile);
         this.projectiles.splice(i, 1);
         this.damagePlayer(9);
       } else if (projectile.position.length() > 100) {
         this.scene.remove(projectile);
         this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  updateShells(delta) {
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const shell = this.shells[i];
+      shell.position.addScaledVector(shell.userData.velocity, delta);
+      shell.userData.velocity.y -= 7.5 * delta;
+      shell.rotation.x += shell.userData.spin.x * delta;
+      shell.rotation.y += shell.userData.spin.y * delta;
+      shell.rotation.z += shell.userData.spin.z * delta;
+      if (shell.position.y < .08) {
+        shell.position.y = .08;
+        shell.userData.velocity.set(0, 0, 0);
+        shell.userData.spin.set(0, 0, 0);
+      }
+      if (performance.now() - (shell.userData.born || (shell.userData.born = performance.now())) > 1800) {
+        this.scene.remove(shell);
+        this.shells.splice(i, 1);
       }
     }
   }
@@ -631,6 +992,7 @@ export class NimbusGame {
   togglePause() {
     if (!this.started) return;
     this.paused = !this.paused;
+    if (this.paused) this.setScoped(false);
     if (document.pointerLockElement) document.exitPointerLock();
     if (this.paused) {
       this.overlay.classList.remove('hidden');
@@ -692,6 +1054,8 @@ export class NimbusGame {
       this.updateEnemies(delta);
       this.updateProjectiles(delta);
       this.updateParticles(delta);
+      this.updateShells(delta);
+      this.updateGrenades(delta);
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -705,6 +1069,7 @@ export class NimbusGame {
     window.removeEventListener('mousedown', this.onMouseDown);
     window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     if (document.pointerLockElement) document.exitPointerLock();
     if (exit) this.options.onExit?.();

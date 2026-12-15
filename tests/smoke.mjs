@@ -25,7 +25,7 @@ await page.keyboard.press('KeyE');
 await page.keyboard.down('KeyW');
 await page.waitForTimeout(500);
 await page.keyboard.up('KeyW');
-await page.keyboard.press('Escape');
+await page.locator('#pauseButton').click();
 await page.waitForTimeout(200);
 if (!(await page.getByText('PAUSED').isVisible())) throw new Error('Pause overlay is not visible');
 await page.screenshot({ path: 'test-results-game.png', fullPage: true });
