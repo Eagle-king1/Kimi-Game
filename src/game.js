@@ -11,6 +11,7 @@ export class NimbusGame {
     this.wave = 1;
     this.enemies = [];
     this.particles = [];
+    this.projectiles = [];
     this.cover = [];
     this.keys = {};
     this.health = 100;
@@ -79,6 +80,37 @@ export class NimbusGame {
     grid.position.y = 0.02;
     this.scene.add(grid);
 
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(145, 32, 18),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: {
+          topColor: { value: new THREE.Color(0x6aa0c4) },
+          bottomColor: { value: new THREE.Color(0xd9ddd2) },
+          offset: { value: 18 },
+          exponent: { value: 0.85 },
+        },
+        vertexShader: 'varying vec3 vWorldPosition; void main(){vec4 worldPosition=modelMatrix*vec4(position,1.0);vWorldPosition=worldPosition.xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+        fragmentShader: 'uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;varying vec3 vWorldPosition;void main(){float h=normalize(vWorldPosition+offset).y;gl_FragColor=vec4(mix(bottomColor,topColor,pow(max(h,0.0),exponent)),1.0);}',
+      })
+    );
+    this.scene.add(sky);
+
+    const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xf1eee0, roughness: 1, transparent: true, opacity: .82 });
+    for (let i = 0; i < 26; i++) {
+      const cloud = new THREE.Group();
+      const count = 3 + (i % 4);
+      for (let c = 0; c < count; c++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(2.4 + (c % 3), 12, 8), cloudMaterial);
+        puff.position.set(c * 3.2 - count * 1.4, (c % 2) * 1.4, (c % 3) * 1.2);
+        puff.scale.y = .45;
+        cloud.add(puff);
+      }
+      const angle = (i / 26) * Math.PI * 2;
+      cloud.position.set(Math.cos(angle) * (58 + i % 9), 15 + (i % 5) * 3.5, Math.sin(angle) * (58 + i % 7));
+      this.scene.add(cloud);
+    }
+
     this.addRuin(-20, 8, 9, 12);
     this.addRuin(18, -4, 11, 9);
     this.addRuin(-13, -22, 7, 15);
@@ -88,6 +120,28 @@ export class NimbusGame {
       const angle = (i / 15) * Math.PI * 2;
       const radius = 48 + (i % 3) * 6;
       this.addDistantTower(Math.cos(angle) * radius, Math.sin(angle) * radius, i % 2);
+    }
+
+    for (let i = 0; i < 7; i++) {
+      const island = new THREE.Group();
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(7 + i % 3, 4 + i % 2, 2.4, 10),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x7e948c : 0x8f9e93, roughness: .88 })
+      );
+      top.position.y = 8 + (i % 3) * 3;
+      top.castShadow = true;
+      island.add(top);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(6 + i % 3, .14, 6, 24),
+        new THREE.MeshStandardMaterial({ color: 0xb58a5d, metalness: .58, roughness: .38 })
+      );
+      ring.position.copy(top.position);
+      ring.rotation.x = Math.PI / 2;
+      island.add(ring);
+      const angle = i * 1.42;
+      island.position.set(Math.cos(angle) * 72, 0, Math.sin(angle) * 72);
+      island.rotation.y = angle;
+      this.scene.add(island);
     }
 
     const gate = new THREE.Group();
@@ -214,21 +268,21 @@ export class NimbusGame {
   }
 
   bindEvents() {
-    window.addEventListener('keydown', (event) => {
+    this.onKeyDown = (event) => {
       this.keys[event.code] = true;
       if (event.code === 'Escape') this.togglePause();
       if (event.code === 'KeyR') this.reload();
       if (event.code === 'KeyE') this.useAbility();
-    });
-    window.addEventListener('keyup', (event) => { this.keys[event.code] = false; });
-    window.addEventListener('mousemove', (event) => {
+    };
+    this.onKeyUp = (event) => { this.keys[event.code] = false; };
+    this.onMouseMove = (event) => {
       if (document.pointerLockElement === this.canvas && this.started && !this.paused) {
         this.yaw -= event.movementX * 0.0022;
         this.pitch -= event.movementY * 0.0022;
         this.pitch = THREE.MathUtils.clamp(this.pitch, -1.25, 1.25);
       }
-    });
-    window.addEventListener('mousedown', (event) => {
+    };
+    this.onMouseDown = (event) => {
       if (event.target === this.canvas && this.started && !this.paused) {
         if (document.pointerLockElement !== this.canvas) this.canvas.requestPointerLock?.();
         else {
@@ -236,10 +290,17 @@ export class NimbusGame {
           this.fire();
         }
       }
-    });
-    window.addEventListener('mouseup', () => { this.mouseDown = false; });
-    this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-    window.addEventListener('resize', () => this.resize());
+    };
+    this.onMouseUp = () => { this.mouseDown = false; };
+    this.onResize = () => this.resize();
+    this.onContextMenu = (event) => event.preventDefault();
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('resize', this.onResize);
+    this.canvas.addEventListener('contextmenu', this.onContextMenu);
     this.setupTouch();
   }
 
@@ -413,8 +474,40 @@ export class NimbusGame {
         const speed = enemy.type === 'marshal' ? 2.3 : enemy.type === 'ranged' ? 2.0 : 3.2;
         enemy.mesh.position.addScaledVector(direction, delta * speed);
       } else if (enemy.cooldown <= 0) {
-        this.damagePlayer(enemy.type === 'marshal' ? 18 : enemy.type === 'ranged' ? 8 : 11);
-        enemy.cooldown = enemy.type === 'ranged' ? 1.4 : enemy.type === 'marshal' ? .9 : 1.1;
+        if (enemy.type === 'ranged') {
+          this.createEnemyProjectile(enemy);
+          enemy.cooldown = 1.55;
+        } else {
+          this.damagePlayer(enemy.type === 'marshal' ? 18 : 11);
+          enemy.cooldown = enemy.type === 'marshal' ? .9 : 1.1;
+        }
+      }
+    }
+  }
+
+  createEnemyProjectile(enemy) {
+    const projectile = new THREE.Mesh(
+      new THREE.SphereGeometry(.18, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xf0aa72 })
+    );
+    projectile.position.copy(enemy.mesh.position);
+    projectile.position.y += 1.8;
+    projectile.userData.velocity = this.camera.position.clone().sub(projectile.position).normalize().multiplyScalar(16);
+    this.scene.add(projectile);
+    this.projectiles.push(projectile);
+  }
+
+  updateProjectiles(delta) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const projectile = this.projectiles[i];
+      projectile.position.addScaledVector(projectile.userData.velocity, delta);
+      if (projectile.position.distanceTo(this.camera.position) < 1.05) {
+        this.scene.remove(projectile);
+        this.projectiles.splice(i, 1);
+        this.damagePlayer(9);
+      } else if (projectile.position.length() > 100) {
+        this.scene.remove(projectile);
+        this.projectiles.splice(i, 1);
       }
     }
   }
@@ -508,6 +601,7 @@ export class NimbusGame {
       }
       this.updatePlayer(delta);
       this.updateEnemies(delta);
+      this.updateProjectiles(delta);
       this.updateParticles(delta);
     }
     this.renderer.render(this.scene, this.camera);
@@ -516,7 +610,13 @@ export class NimbusGame {
   destroy(exit = false) {
     this.running = false;
     clearInterval(this.countdownTimer);
-    window.removeEventListener('keydown', this.boundKey);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('resize', this.onResize);
+    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     if (document.pointerLockElement) document.exitPointerLock();
     if (exit) this.options.onExit?.();
   }
