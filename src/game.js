@@ -64,6 +64,33 @@ export class NimbusGame {
     this.animate();
   }
 
+  createStoneTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#aeb5b5';
+    context.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 64) {
+      for (let x = 0; x < 512; x += 64) {
+        const shade = 145 + Math.floor(Math.random() * 38);
+        context.fillStyle = `rgb(${shade},${shade + 5},${shade + 4})`;
+        context.fillRect(x + 2, y + 2, 60, 60);
+      }
+    }
+    context.strokeStyle = 'rgba(58,76,82,.42)';
+    context.lineWidth = 4;
+    for (let i = 0; i <= 512; i += 64) {
+      context.beginPath(); context.moveTo(i, 0); context.lineTo(i, 512); context.stroke();
+      context.beginPath(); context.moveTo(0, i); context.lineTo(512, i); context.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(24, 24);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = this.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
+    return texture;
+  }
+
   buildPlayer() {
     const player = new THREE.Group();
     const suit = new THREE.MeshStandardMaterial({ color: 0xf0ede1, roughness: .62, metalness: .08 });
@@ -108,6 +135,32 @@ export class NimbusGame {
     pack.castShadow = true;
     player.add(pack);
 
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(.84, .12, .66), dark);
+    belt.position.set(0, 1.02, 0);
+    player.add(belt);
+
+    for (const side of [-1, 1]) {
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(.38, .22, .64), dark);
+      boot.position.set(side * .28, .12, -.08);
+      boot.castShadow = true;
+      player.add(boot);
+    }
+
+    const rifle = new THREE.Group();
+    const rifleBody = new THREE.Mesh(new THREE.BoxGeometry(.16, .16, 1.25), dark);
+    rifleBody.position.z = -.48;
+    rifle.add(rifleBody);
+    const rifleBarrel = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .82, 10), dark);
+    rifleBarrel.rotation.x = Math.PI / 2;
+    rifleBarrel.position.z = -1.38;
+    rifle.add(rifleBarrel);
+    const rifleStock = new THREE.Mesh(new THREE.BoxGeometry(.14, .2, .42), accent);
+    rifleStock.position.z = .28;
+    rifle.add(rifleStock);
+    rifle.position.set(.48, 1.32, -.82);
+    rifle.rotation.set(.05, -.08, -.12);
+    player.add(rifle);
+
     player.position.copy(this.playerPosition);
     player.rotation.y = Math.PI;
     this.scene.add(player);
@@ -116,7 +169,8 @@ export class NimbusGame {
 
   buildWeapon() {
     const weapon = new THREE.Group();
-    weapon.position.set(.46, -.48, -.82);
+    weapon.position.set(.38, -.36, -.62);
+    weapon.scale.setScalar(.72);
     weapon.rotation.set(.02, -.08, -.02);
 
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x263744, metalness: .82, roughness: .28 });
@@ -196,9 +250,10 @@ export class NimbusGame {
     sunLight.shadow.camera.top = 55; sunLight.shadow.camera.bottom = -55;
     this.scene.add(sunLight);
 
+    const arenaTexture = this.createStoneTexture();
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(180, 180),
-      new THREE.MeshStandardMaterial({ color: 0x697985, roughness: 0.72, metalness: 0.18 })
+      new THREE.MeshStandardMaterial({ map: arenaTexture, color: 0xb1bac0, roughness: 0.72, metalness: 0.12 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -508,7 +563,7 @@ export class NimbusGame {
     const dark = new THREE.MeshStandardMaterial({ color: 0x1d2b31, roughness: .5, metalness: .18 });
 
     const scale = boss ? 1.7 : 1;
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.52 * scale, 1.1 * scale, 6, 10), suit);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.52 * scale, 1.1 * scale, 10, 16), suit);
     torso.position.y = 1.45 * scale;
     torso.castShadow = true;
     group.add(torso);
@@ -517,6 +572,13 @@ export class NimbusGame {
     jacketStripe.position.set(0, 1.75 * scale, -.02);
     jacketStripe.rotation.x = -.04;
     group.add(jacketStripe);
+
+    const numberPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(.28 * scale, .22 * scale, .025 * scale),
+      new THREE.MeshStandardMaterial({ color: 0xf0ead9, roughness: .55 })
+    );
+    numberPlate.position.set(.46 * scale, 1.55 * scale, -.48 * scale);
+    group.add(numberPlate);
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(.35 * scale, 12, 8), mask);
     head.position.y = 2.58 * scale;
@@ -556,9 +618,9 @@ export class NimbusGame {
     this.onKeyDown = (event) => {
       this.keys[event.code] = true;
       if (event.code === 'Escape') this.togglePause();
-      if (event.code === 'KeyR') this.reload();
-      if (event.code === 'KeyE') this.useAbility();
-      if (event.code === 'KeyG') this.throwGrenade();
+      if (event.code === 'KeyR' || event.key?.toLowerCase() === 'r') this.reload();
+      if (event.code === 'KeyE' || event.key?.toLowerCase() === 'e') this.useAbility();
+      if (event.code === 'KeyG' || event.key?.toLower?.() === 'g') this.throwGrenade();
     };
     this.onKeyUp = (event) => { this.keys[event.code] = false; };
     this.onMouseMove = (event) => {

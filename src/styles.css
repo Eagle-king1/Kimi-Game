@@ -44,6 +44,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .glass { border:1px solid var(--line); background:linear-gradient(135deg, rgba(29,55,82,.82), rgba(12,31,53,.82)); box-shadow:0 16px 40px rgba(3,10,22,.14); backdrop-filter:blur(10px); }
 .scene-backdrop { position:absolute; inset:76px 0 0; overflow:hidden; background:
+  url('/sky-world.svg') center/cover no-repeat,
   radial-gradient(circle at 81% 19%, rgba(255,246,210,.95) 0 2%, rgba(255,213,150,.3) 5%, transparent 11%),
   linear-gradient(135deg, rgba(15,37,66,.08), transparent 48%),
   radial-gradient(ellipse at 67% 42%, #afc8d1 0 5%, #8daabc 24%, transparent 43%),
